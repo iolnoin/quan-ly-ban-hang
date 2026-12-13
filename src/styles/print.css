@@ -1,0 +1,212 @@
+/* ==========================================================================
+   PRINT & INVOICE PREVIEW STYLES — Hóa đơn Bán lẻ 80mm & Khổ A5
+   Hỗ trợ hiển thị nhãn nổi bật "Bản in lại" từ lần in thứ 2 trở đi
+   ========================================================================== */
+
+/* --- Khung xem trước hóa đơn trong Modal --- */
+.invoice-preview-stage {
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.invoice-sheet {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #CBD5E1;
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-sans);
+  line-height: 1.4;
+}
+
+.invoice-sheet--80mm {
+  width: 310px;
+  padding: 16px 14px;
+  font-size: 12px;
+}
+
+.invoice-sheet--a5 {
+  width: 560px;
+  padding: 24px 28px;
+  font-size: 13px;
+}
+
+.invoice-header {
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #64748B;
+  margin-bottom: 10px;
+}
+
+.invoice-store-name {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.invoice-store-info {
+  font-size: 11px;
+  color: #334155;
+  margin-top: 2px;
+}
+
+.invoice-store-info:empty {
+  display: none;
+}
+
+.invoice-doc-title {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+
+/* Nhãn nổi bật "Bản in lại" */
+.invoice-reprint-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 1.5px solid #B91C1C;
+  border-radius: 4px;
+  color: #B91C1C;
+  background-color: #FEF2F2;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.invoice-meta {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.invoice-sheet--a5 .invoice-meta {
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+}
+
+.invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 10px;
+}
+
+.invoice-table th,
+.invoice-table td {
+  padding: 5px 4px;
+  border-bottom: 1px dotted #CBD5E1;
+  vertical-align: top;
+}
+
+.invoice-table thead th {
+  border-top: 1px solid #334155;
+  border-bottom: 1px solid #334155;
+  font-weight: 700;
+  text-align: left;
+  font-size: 11px;
+}
+
+.invoice-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.invoice-totals {
+  border-top: 1px dashed #64748B;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.invoice-total-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.invoice-total-grand {
+  font-size: 15px;
+  font-weight: 700;
+  padding-top: 4px;
+  margin-top: 4px;
+  border-top: 1px solid #0F172A;
+}
+
+.invoice-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed #64748B;
+  text-align: center;
+  font-size: 11px;
+  color: #334155;
+}
+
+/* ==========================================================================
+   @media print — Chỉ in #print-area, ẩn toàn bộ giao diện ứng dụng #app
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000000 !important;
+  }
+
+  #app,
+  .toast-container,
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  #print-area {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .invoice-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    color: #000000 !important;
+  }
+
+  body.print-80mm .invoice-sheet {
+    width: 76mm !important;
+    padding: 2mm !important;
+    font-size: 11px !important;
+  }
+
+  body.print-a5 .invoice-sheet {
+    width: 140mm !important;
+    padding: 8mm !important;
+    font-size: 12px !important;
+  }
+
+  .invoice-reprint-badge {
+    border-color: #000000 !important;
+    color: #000000 !important;
+    background-color: transparent !important;
+  }
+
+  .invoice-table tr {
+    page-break-inside: avoid;
+  }
+}
