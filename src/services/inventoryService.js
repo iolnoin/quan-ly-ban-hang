@@ -229,8 +229,145 @@ export function updateProduct(id, payload) {
   return { ok: true, data: { ...product, mucDoTon: computeStockLevel(product) } };
 }
 
-export function getSuppliers() {
-  return getState().suppliers;
+export function getSuppliers({ keyword = '', trangThai = '' } = {}) {
+  const state = getState();
+  const q = keyword.trim().toLowerCase();
+
+  return state.suppliers
+    .map((s) => {
+      const receipts = state.importReceipts.filter((r) => r.nhaCungCapId === s.id);
+      const tongGiaTriNhap = receipts.reduce((sum, r) => sum + Number(r.tongTien || 0), 0);
+      return {
+        email: '',
+        nhomHangCungCap: '',
+        ghiChu: '',
+        trangThai: 'ACTIVE',
+        ...s,
+        soPhieuNhap: receipts.length,
+        tongGiaTriNhap,
+      };
+    })
+    .filter((s) => {
+      if (trangThai && s.trangThai !== trangThai) return false;
+      if (q) {
+        const hay = `${s.maNcc} ${s.tenNcc} ${s.soDienThoai} ${s.diaChi} ${s.nhomHangCungCap}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+}
+
+export function createSupplier(input = {}) {
+  const state = getState();
+  const session = state.session;
+  if (!session || !canPerform(session.vaiTro, 'CREATE_IMPORT')) {
+    return {
+      ok: false,
+      error: 'Bạn không có quyền thêm nhà cung cấp.',
+      code: 'FORBIDDEN',
+    };
+  }
+
+  const tenNcc = String(input.tenNcc || '').trim();
+  const soDienThoai = String(input.soDienThoai || '').trim();
+  const diaChi = String(input.diaChi || '').trim();
+
+  if (!tenNcc) {
+    return { ok: false, error: 'Tên nhà cung cấp là bắt buộc.', code: 'VALIDATION_ERROR' };
+  }
+  if (!soDienThoai) {
+    return { ok: false, error: 'Số điện thoại nhà cung cấp là bắt buộc.', code: 'VALIDATION_ERROR' };
+  }
+
+  let maNcc = String(input.maNcc || '').trim().toUpperCase();
+  if (!maNcc) {
+    const nums = state.suppliers
+      .map((s) => parseInt(String(s.maNcc || '').replace(/\D+/g, ''), 10))
+      .filter((n) => !Number.isNaN(n));
+    const nextNum = (nums.length > 0 ? Math.max(...nums) : 0) + 1;
+    maNcc = `NCC${String(nextNum).padStart(2, '0')}`;
+  } else if (state.suppliers.some((s) => s.maNcc.toUpperCase() === maNcc)) {
+    return {
+      ok: false,
+      error: `Mã nhà cung cấp "${maNcc}" đã tồn tại.`,
+      code: 'DUPLICATE',
+    };
+  }
+
+  const supplier = {
+    id: generateId('ncc'),
+    maNcc,
+    tenNcc,
+    soDienThoai,
+    email: String(input.email || '').trim(),
+    diaChi,
+    nhomHangCungCap: String(input.nhomHangCungCap || '').trim(),
+    ghiChu: String(input.ghiChu || '').trim(),
+    trangThai: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+  };
+
+  state.suppliers.unshift(supplier);
+  appendAuditLog(state, {
+    hanhDong: 'CREATE_SUPPLIER',
+    doiTuong: supplier.maNcc,
+    moTa: `Thêm nhà cung cấp ${supplier.maNcc} — ${supplier.tenNcc}`,
+  });
+  saveState(state);
+
+  return { ok: true, data: { ...supplier, soPhieuNhap: 0, tongGiaTriNhap: 0 } };
+}
+
+export function updateSupplier(id, patch = {}) {
+  const state = getState();
+  const session = state.session;
+  if (!session || !canPerform(session.vaiTro, 'CREATE_IMPORT')) {
+    return {
+      ok: false,
+      error: 'Bạn không có quyền cập nhật nhà cung cấp.',
+      code: 'FORBIDDEN',
+    };
+  }
+
+  const supplier = state.suppliers.find((s) => s.id === id);
+  if (!supplier) {
+    return { ok: false, error: 'Không tìm thấy nhà cung cấp.', code: 'NOT_FOUND' };
+  }
+
+  if (patch.tenNcc !== undefined) {
+    const name = String(patch.tenNcc).trim();
+    if (!name) return { ok: false, error: 'Tên nhà cung cấp không được trống.', code: 'VALIDATION_ERROR' };
+    supplier.tenNcc = name;
+  }
+  if (patch.soDienThoai !== undefined) {
+    const phone = String(patch.soDienThoai).trim();
+    if (!phone) return { ok: false, error: 'Số điện thoại không được trống.', code: 'VALIDATION_ERROR' };
+    supplier.soDienThoai = phone;
+  }
+  if (patch.email !== undefined) supplier.email = String(patch.email).trim();
+  if (patch.diaChi !== undefined) supplier.diaChi = String(patch.diaChi).trim();
+  if (patch.nhomHangCungCap !== undefined) supplier.nhomHangCungCap = String(patch.nhomHangCungCap).trim();
+  if (patch.ghiChu !== undefined) supplier.ghiChu = String(patch.ghiChu).trim();
+  if (patch.trangThai !== undefined) supplier.trangThai = patch.trangThai === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+  supplier.updatedAt = new Date().toISOString();
+
+  appendAuditLog(state, {
+    hanhDong: 'UPDATE_SUPPLIER',
+    doiTuong: supplier.maNcc,
+    moTa: `Cập nhật thông tin nhà cung cấp ${supplier.maNcc} — ${supplier.tenNcc}`,
+  });
+  saveState(state);
+  return { ok: true, data: supplier };
+}
+
+export function toggleSupplierStatus(id) {
+  const state = getState();
+  const supplier = state.suppliers.find((s) => s.id === id);
+  if (!supplier) {
+    return { ok: false, error: 'Không tìm thấy nhà cung cấp.', code: 'NOT_FOUND' };
+  }
+  const nextStatus = supplier.trangThai === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+  return updateSupplier(id, { trangThai: nextStatus });
 }
 
 export function createImportReceipt({ nhaCungCapId, ghiChu = '', items = [] } = {}) {

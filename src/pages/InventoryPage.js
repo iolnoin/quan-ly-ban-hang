@@ -11,12 +11,15 @@ import {
   adjustStockAudit,
   createImportReceipt,
   createProduct,
+  createSupplier,
   getImportReceipts,
   getProductCategories,
   getProducts,
   getStockCards,
   getSuppliers,
+  toggleSupplierStatus,
   updateProduct,
+  updateSupplier,
 } from '../services/inventoryService.js';
 import { escapeHtml, openModal, showToast } from '../utils/dom.js';
 import { formatDateTime, formatVnd } from '../utils/format.js';
@@ -46,7 +49,10 @@ export function renderInventoryPage(container, { user, params }) {
   const validTabs = ['products'];
   if (canCreateImport) validTabs.push('import');
   if (canAdjustStock) validTabs.push('audit');
-  if (canViewStockCards) validTabs.push('stockcards');
+  if (canViewStockCards) {
+    validTabs.push('stockcards');
+    validTabs.push('suppliers');
+  }
 
   const state = {
     activeTab: validTabs.includes(initialTab) ? initialTab : 'products',
@@ -64,6 +70,9 @@ export function renderInventoryPage(container, { user, params }) {
     // Stock cards filter
     cardProductId: '',
     cardType: '',
+    // Suppliers filter
+    supplierKeyword: '',
+    supplierStatus: '',
   };
 
   function openProductModal(product = null) {
@@ -328,7 +337,7 @@ export function renderInventoryPage(container, { user, params }) {
   }
 
   function renderImportTab() {
-    const suppliers = getSuppliers();
+    const suppliers = getSuppliers({ trangThai: 'ACTIVE' });
     const products = getProducts({});
     const receipts = getImportReceipts();
     if (!state.importSupplierId && suppliers.length > 0) {
@@ -733,6 +742,258 @@ export function renderInventoryPage(container, { user, params }) {
     `;
   }
 
+    function openSupplierModal(supplier = null) {
+      const isEdit = Boolean(supplier);
+      const bodyHtml = `
+        <form id="supplier-form" class="flex-col gap-3" novalidate>
+          <div id="supplier-form-error" class="alert alert-danger hidden" role="alert"></div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="sup-code">Mã nhà cung cấp</label>
+              <input id="sup-code" name="maNcc" type="text" class="form-input font-mono"
+                placeholder="Để trống để tự sinh (VD: NCC04)"
+                ${isEdit ? 'disabled' : ''}
+                value="${escapeHtml(supplier ? supplier.maNcc : '')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="sup-phone">Số điện thoại<span class="required">*</span></label>
+              <input id="sup-phone" name="soDienThoai" type="text" class="form-input font-mono" required
+                placeholder="VD: 02838551234"
+                value="${escapeHtml(supplier ? supplier.soDienThoai : '')}" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sup-name">Tên nhà cung cấp<span class="required">*</span></label>
+            <input id="sup-name" name="tenNcc" type="text" class="form-input" required
+              placeholder="VD: Công ty TNHH Thực phẩm An Khang"
+              value="${escapeHtml(supplier ? supplier.tenNcc : '')}" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="sup-email">Email liên hệ</label>
+              <input id="sup-email" name="email" type="email" class="form-input"
+                placeholder="VD: lienhe@ankhang.vn"
+                value="${escapeHtml(supplier ? supplier.email || '' : '')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="sup-group">Nhóm hàng cung cấp</label>
+              <input id="sup-group" name="nhomHangCungCap" type="text" class="form-input"
+                placeholder="VD: Sữa, Đồ uống, Thực phẩm khô"
+                value="${escapeHtml(supplier ? supplier.nhomHangCungCap || '' : '')}" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sup-address">Địa chỉ</label>
+            <input id="sup-address" name="diaChi" type="text" class="form-input"
+              placeholder="Số nhà, đường, quận/huyện, tỉnh/thành"
+              value="${escapeHtml(supplier ? supplier.diaChi || '' : '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sup-note">Ghi chú hợp tác / Công nợ</label>
+            <input id="sup-note" name="ghiChu" type="text" class="form-input"
+              placeholder="VD: Chiết khấu 3%, giao hàng thứ 2 & thứ 5"
+              value="${escapeHtml(supplier ? supplier.ghiChu || '' : '')}" />
+          </div>
+          <div class="flex justify-end gap-2 mt-2">
+            <button type="button" class="btn btn-secondary" data-close-sup-modal>Hủy</button>
+            <button type="submit" class="btn btn-primary">
+              ${icon('checkCircle')} <span>${isEdit ? 'Lưu thay đổi' : 'Thêm nhà cung cấp'}</span>
+            </button>
+          </div>
+        </form>
+      `;
+
+      const modal = openModal({
+        title: isEdit ? `Cập nhật NCC: ${supplier.maNcc}` : 'Thêm nhà cung cấp mới',
+        bodyHtml,
+      });
+
+      const closeBtn = modal.element.querySelector('[data-close-sup-modal]');
+      if (closeBtn) closeBtn.addEventListener('click', () => modal.close());
+
+      const form = modal.element.querySelector('#supplier-form');
+      const errEl = modal.element.querySelector('#supplier-form-error');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        errEl.classList.add('hidden');
+        const fd = new FormData(form);
+        const payload = {
+          maNcc: fd.get('maNcc'),
+          tenNcc: fd.get('tenNcc'),
+          soDienThoai: fd.get('soDienThoai'),
+          email: fd.get('email'),
+          nhomHangCungCap: fd.get('nhomHangCungCap'),
+          diaChi: fd.get('diaChi'),
+          ghiChu: fd.get('ghiChu'),
+        };
+
+        const res = isEdit ? updateSupplier(supplier.id, payload) : createSupplier(payload);
+        if (!res.ok) {
+          errEl.textContent = res.error;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        modal.close();
+        showToast(
+          isEdit
+            ? `Đã cập nhật nhà cung cấp ${res.data.tenNcc}.`
+            : `Đã thêm nhà cung cấp ${res.data.maNcc} — ${res.data.tenNcc}.`,
+          'success'
+        );
+        render();
+      });
+    }
+
+    function openSupplierHistoryModal(supplier) {
+      const receipts = getImportReceipts().filter((r) => r.nhaCungCapId === supplier.id);
+      const bodyHtml =
+        receipts.length === 0
+          ? `<div class="empty-state"><p class="text-muted">Chưa có phiếu nhập kho nào từ ${escapeHtml(supplier.tenNcc)}.</p></div>`
+          : `
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã phiếu nhập</th>
+                    <th>Thời gian</th>
+                    <th class="num">Số mặt hàng</th>
+                    <th class="num">Tổng tiền</th>
+                    <th>Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${receipts
+                    .map(
+                      (r) => `
+                        <tr>
+                          <td class="font-mono font-semibold text-primary">${escapeHtml(r.maPhieuNhap)}</td>
+                          <td class="text-sm">${escapeHtml(formatDateTime(r.thoiGian))}</td>
+                          <td class="num">${r.chiTiet.length}</td>
+                          <td class="num font-bold">${formatVnd(r.tongTien)}</td>
+                          <td class="text-sm text-muted">${escapeHtml(r.ghiChu || '—')}</td>
+                        </tr>
+                      `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+      openModal({
+        title: `Lịch sử nhập hàng — ${supplier.tenNcc}`,
+        bodyHtml,
+        size: 'lg',
+      });
+    }
+
+    function renderSuppliersTab() {
+      const suppliers = getSuppliers({
+        keyword: state.supplierKeyword,
+        trangThai: state.supplierStatus,
+      });
+
+      return `
+        <div class="card">
+          <div class="card-body flex-col gap-4">
+            <div class="filter-bar">
+              <div class="flex-1" style="min-width: 240px;">
+                <input id="sup-search" type="search" class="form-input"
+                  placeholder="Tìm theo mã NCC, tên, SĐT, địa chỉ, nhóm hàng..."
+                  value="${escapeHtml(state.supplierKeyword)}" />
+              </div>
+              <select id="sup-status-filter" class="form-select" style="width: 190px;" aria-label="Lọc trạng thái nhà cung cấp">
+                <option value="">Tất cả trạng thái</option>
+                <option value="ACTIVE" ${state.supplierStatus === 'ACTIVE' ? 'selected' : ''}>Đang hợp tác</option>
+                <option value="INACTIVE" ${state.supplierStatus === 'INACTIVE' ? 'selected' : ''}>Ngừng hợp tác</option>
+              </select>
+              ${
+                canCreateImport
+                  ? `
+                    <button type="button" id="btn-add-supplier" class="btn btn-primary">
+                      ${icon('plus')} <span>Thêm nhà cung cấp</span>
+                    </button>
+                  `
+                  : ''
+              }
+            </div>
+
+            ${
+              suppliers.length === 0
+                ? `<div class="empty-state"><h3>Chưa có nhà cung cấp phù hợp</h3><p class="text-muted">Thử thay đổi từ khóa tìm kiếm hoặc bấm "Thêm nhà cung cấp".</p></div>`
+                : `
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Mã NCC</th>
+                          <th>Nhà cung cấp</th>
+                          <th>Liên hệ</th>
+                          <th>Mặt hàng cung cấp</th>
+                          <th class="num">Số phiếu nhập</th>
+                          <th class="num">Tổng giá trị nhập</th>
+                          <th>Trạng thái</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${suppliers
+                          .map((s) => {
+                            const isActive = s.trangThai !== 'INACTIVE';
+                            return `
+                              <tr>
+                                <td class="font-mono font-semibold text-primary">${escapeHtml(s.maNcc)}</td>
+                                <td>
+                                  <div class="font-medium">${escapeHtml(s.tenNcc)}</div>
+                                  <div class="text-xs text-muted">${escapeHtml(s.diaChi || 'Chưa cập nhật địa chỉ')}</div>
+                                </td>
+                                <td>
+                                  <div class="font-mono text-sm">${escapeHtml(s.soDienThoai)}</div>
+                                  ${s.email ? `<div class="text-xs text-muted">${escapeHtml(s.email)}</div>` : ''}
+                                </td>
+                                <td class="text-sm">
+                                  <div>${escapeHtml(s.nhomHangCungCap || '—')}</div>
+                                  ${s.ghiChu ? `<div class="text-xs text-muted">${escapeHtml(s.ghiChu)}</div>` : ''}
+                                </td>
+                                <td class="num font-semibold">${s.soPhieuNhap}</td>
+                                <td class="num font-bold">${formatVnd(s.tongGiaTriNhap)}</td>
+                                <td>
+                                  <span class="badge ${isActive ? 'badge-success' : 'badge-neutral'}">
+                                    ${isActive ? 'Đang hợp tác' : 'Ngừng hợp tác'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <div class="flex items-center gap-1">
+                                    <button type="button" class="btn btn-secondary btn-sm" data-sup-history="${escapeHtml(s.id)}">
+                                      Lịch sử
+                                    </button>
+                                    ${
+                                      canCreateImport
+                                        ? `
+                                          <button type="button" class="btn btn-secondary btn-sm" data-sup-edit="${escapeHtml(s.id)}">
+                                            Sửa
+                                          </button>
+                                          <button type="button" class="btn btn-ghost btn-sm" data-sup-toggle="${escapeHtml(s.id)}">
+                                            ${isActive ? 'Ngừng' : 'Mở lại'}
+                                          </button>
+                                        `
+                                        : ''
+                                    }
+                                  </div>
+                                </td>
+                              </tr>
+                            `;
+                          })
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `
+            }
+          </div>
+        </div>
+      `;
+    }
+
   function render() {
     container.innerHTML = `
       <div class="flex-col gap-5">
@@ -775,6 +1036,10 @@ export function renderInventoryPage(container, { user, params }) {
                   data-tab="stockcards" aria-selected="${state.activeTab === 'stockcards'}">
                   Thẻ kho
                 </button>
+                <button type="button" role="tab" class="tab-btn ${state.activeTab === 'suppliers' ? 'active' : ''}"
+                  data-tab="suppliers" aria-selected="${state.activeTab === 'suppliers'}">
+                  Nhà cung cấp
+                </button>
               `
               : ''
           }
@@ -788,7 +1053,9 @@ export function renderInventoryPage(container, { user, params }) {
                 ? renderImportTab()
                 : state.activeTab === 'audit'
                   ? renderAuditTab()
-                  : renderStockCardsTab()
+                  : state.activeTab === 'suppliers'
+                    ? renderSuppliersTab()
+                    : renderStockCardsTab()
           }
         </div>
       </div>
@@ -1033,6 +1300,64 @@ export function renderInventoryPage(container, { user, params }) {
           render();
         });
       }
+    }
+
+    if (state.activeTab === 'suppliers') {
+      const searchEl = container.querySelector('#sup-search');
+      const statusSel = container.querySelector('#sup-status-filter');
+      const addBtn = container.querySelector('#btn-add-supplier');
+
+      if (searchEl) {
+        searchEl.addEventListener('input', (e) => {
+          state.supplierKeyword = e.target.value;
+          render();
+          const next = container.querySelector('#sup-search');
+          if (next) {
+            next.focus();
+            next.setSelectionRange(next.value.length, next.value.length);
+          }
+        });
+      }
+      if (statusSel) {
+        statusSel.addEventListener('change', (e) => {
+          state.supplierStatus = e.target.value;
+          render();
+        });
+      }
+      if (addBtn) {
+        addBtn.addEventListener('click', () => openSupplierModal(null));
+      }
+
+      container.querySelectorAll('[data-sup-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sup = getSuppliers().find((s) => s.id === btn.dataset.supEdit);
+          if (sup) openSupplierModal(sup);
+        });
+      });
+
+      container.querySelectorAll('[data-sup-history]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sup = getSuppliers().find((s) => s.id === btn.dataset.supHistory);
+          if (sup) openSupplierHistoryModal(sup);
+        });
+      });
+
+      container.querySelectorAll('[data-sup-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = toggleSupplierStatus(btn.dataset.supToggle);
+          if (!res.ok) {
+            showToast(res.error, 'danger');
+            return;
+          }
+          showToast(
+            res.data.trangThai === 'INACTIVE'
+              ? `Đã ngừng hợp tác với ${res.data.tenNcc}.`
+              : `Đã mở lại hợp tác với ${res.data.tenNcc}.`,
+            'info'
+          );
+          render();
+        });
+      });
     }
   }
 

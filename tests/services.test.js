@@ -23,6 +23,9 @@ import {
   getProducts,
   updateProduct,
   getSuppliers,
+  createSupplier,
+  updateSupplier,
+  toggleSupplierStatus,
   createImportReceipt,
   adjustStockAudit,
   getStockCards,
@@ -258,5 +261,42 @@ describe('Hệ thống Quản lý Bán hàng, Tồn kho & Công nợ — Integra
     assert.ok(typeof report.kpi.tongCongNoPhaiThu === 'number');
     assert.ok(Array.isArray(report.revenueByDay));
     assert.ok(Array.isArray(report.topProducts));
+  });
+
+  it('AC7: Quản lý Nhà cung cấp (Thêm, Sửa, Thống kê nhập kho & Ngừng/Mở lại)', () => {
+    switchDemoRole('NhanVienBanHang');
+    const denied = createSupplier({ tenNcc: 'NCC Test', soDienThoai: '0901234567' });
+    assert.equal(denied.ok, false);
+
+    switchDemoRole('NhanVienKho');
+    const created = createSupplier({
+      tenNcc: 'Công ty Thực phẩm An Khang',
+      soDienThoai: '0909888777',
+      email: 'ankhang@example.vn',
+      diaChi: '12 Lê Lợi, Q1, TP. HCM',
+      nhomHangCungCap: 'Sữa & Đồ uống',
+    });
+    assert.equal(created.ok, true);
+    assert.match(created.data.maNcc, /^NCC\d+/);
+
+    const updated = updateSupplier(created.data.id, { ghiChu: 'Giao sáng thứ 2' });
+    assert.equal(updated.ok, true);
+    assert.equal(updated.data.ghiChu, 'Giao sáng thứ 2');
+
+    const prod = getProducts({})[0];
+    const imp = createImportReceipt({
+      nhaCungCapId: created.data.id,
+      items: [{ hangHoaId: prod.id, soLuong: 4, donGiaNhap: 25000 }],
+    });
+    assert.equal(imp.ok, true);
+
+    const fetched = getSuppliers({ keyword: 'An Khang' }).find((s) => s.id === created.data.id);
+    assert.equal(fetched.soPhieuNhap, 1);
+    assert.equal(fetched.tongGiaTriNhap, 100000);
+
+    const toggled = toggleSupplierStatus(created.data.id);
+    assert.equal(toggled.ok, true);
+    assert.equal(toggled.data.trangThai, 'INACTIVE');
+    assert.equal(getSuppliers({ trangThai: 'ACTIVE' }).some((s) => s.id === created.data.id), false);
   });
 });
